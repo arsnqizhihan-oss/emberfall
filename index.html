@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EMBERFALL — Last Light Tower Defense</title>
+<meta name="description" content="EMBERFALL: Last Light Tower Defense. Hold the crystal against 25 waves of ember creatures. A fresh browser tower defense for OpenGame Game Jam #1.">
+<style>
+  :root{
+    --ink:#f5ead6; --muted:#b8a88f; --gold:#ffd166; --ember:#ff8c2f; --ember2:#ff5a1f;
+    --cyan:#7df9ff; --panel:rgba(16,12,34,.82); --panel2:rgba(24,18,48,.9);
+    --line:rgba(255,180,90,.28); --danger:#ff4d4d; --ok:#7dff9a;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{width:100%; height:100%; overflow:hidden; background:#0b0918;}
+  body{font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif; color:var(--ink);}
+  #game{position:fixed; inset:0; display:block; cursor:crosshair;}
+  .hidden{display:none !important;}
+
+  /* ---------- top HUD ---------- */
+  #hud-top{position:fixed; top:0; left:0; right:0; display:flex; justify-content:center; pointer-events:none; z-index:5;}
+  #hud-bar{display:flex; gap:10px; align-items:stretch; margin-top:10px; padding:8px 12px;
+    background:var(--panel); border:1px solid var(--line); border-radius:12px;
+    box-shadow:0 4px 24px rgba(0,0,0,.55); backdrop-filter:blur(4px);}
+  .stat{display:flex; flex-direction:column; align-items:center; min-width:86px; padding:2px 8px; border-radius:8px;}
+  .stat .lbl{font-size:10px; letter-spacing:.18em; text-transform:uppercase; color:var(--muted);}
+  .stat .val{font-size:20px; font-weight:800; line-height:1.15; font-variant-numeric:tabular-nums; white-space:nowrap;}
+  .stat.gold .val{color:var(--gold);} .stat.lives .val{color:#ff7d7d;} .stat.wave .val{color:var(--cyan);}
+  .stat.score .val{color:var(--ink);} .stat.foes .val{color:var(--ember);}
+  .stat + .stat{border-left:1px solid rgba(255,180,90,.18);}
+  #hud-right{position:fixed; top:10px; right:12px; display:flex; gap:8px; z-index:6;}
+  .iconbtn{pointer-events:auto; width:42px; height:42px; border-radius:10px; border:1px solid var(--line);
+    background:var(--panel); color:var(--ink); font-size:19px; cursor:pointer; display:flex; align-items:center; justify-content:center;}
+  .iconbtn:hover{border-color:var(--ember); color:var(--gold);}
+  .iconbtn.active{border-color:var(--gold); color:var(--gold); box-shadow:0 0 0 1px var(--gold) inset;}
+
+  /* ---------- wave preview + start ---------- */
+  #wavebox{position:fixed; top:76px; left:50%; transform:translateX(-50%); z-index:5; text-align:center; pointer-events:none;}
+  #wave-preview{font-size:13px; color:var(--muted); background:var(--panel); border:1px solid var(--line);
+    border-radius:999px; padding:5px 14px; display:inline-block;}
+  #wave-preview b{color:var(--ember);}
+  #start-wave{pointer-events:auto; margin-top:8px; display:inline-block; padding:11px 30px; font-size:17px; font-weight:800;
+    letter-spacing:.06em; color:#1a0e02; background:linear-gradient(180deg,#ffc46b,#ff8c2f); border:1px solid #ffd166;
+    border-radius:12px; cursor:pointer; box-shadow:0 0 22px rgba(255,140,47,.55), 0 4px 0 #a34d00;}
+  #start-wave:hover{filter:brightness(1.1);}
+  #start-wave:active{transform:translateY(2px); box-shadow:0 0 22px rgba(255,140,47,.55), 0 2px 0 #a34d00;}
+  #start-wave:disabled{opacity:.45; cursor:default; box-shadow:none;}
+  #countdown{margin-top:6px; font-size:13px; color:var(--cyan); text-shadow:0 1px 6px #000;}
+
+  /* ---------- shop ---------- */
+  #shop{position:fixed; left:50%; bottom:12px; transform:translateX(-50%); z-index:6; display:flex; gap:8px;
+    padding:10px; background:var(--panel); border:1px solid var(--line); border-radius:14px;
+    box-shadow:0 4px 24px rgba(0,0,0,.55); backdrop-filter:blur(4px);}
+  .tower-btn{width:118px; padding:8px 8px 7px; border-radius:10px; border:1px solid transparent; background:var(--panel2);
+    color:var(--ink); cursor:pointer; text-align:left; font-family:inherit; position:relative;}
+  .tower-btn:hover{border-color:var(--ember);}
+  .tower-btn.selected{border-color:var(--gold); box-shadow:0 0 0 1px var(--gold) inset, 0 0 14px rgba(255,209,102,.35);}
+  .tower-btn.cant{opacity:.45;}
+  .tower-btn .dot{display:inline-block; width:11px; height:11px; border-radius:50%; margin-right:6px; vertical-align:-1px;}
+  .tower-btn .tname{font-weight:800; font-size:14px;}
+  .tower-btn .key{position:absolute; top:6px; right:8px; font-size:11px; color:var(--muted); border:1px solid var(--line);
+    border-radius:5px; padding:1px 5px;}
+  .tower-btn .cost{color:var(--gold); font-weight:700; font-size:13px; margin-top:2px;}
+  .tower-btn .desc{font-size:11px; color:var(--muted); line-height:1.25; margin-top:1px;}
+
+  /* ---------- selected tower panel ---------- */
+  #sel-panel{position:fixed; right:12px; top:64px; width:228px; z-index:6; padding:14px; background:var(--panel);
+    border:1px solid var(--line); border-radius:14px; box-shadow:0 4px 24px rgba(0,0,0,.55);}
+  #sel-panel h3{font-size:16px; margin-bottom:2px;}
+  #sel-panel .lvl{font-size:12px; color:var(--gold); letter-spacing:.08em; margin-bottom:8px;}
+  #sel-panel .srow{display:flex; justify-content:space-between; font-size:13px; padding:3px 0; border-top:1px solid rgba(255,180,90,.14);}
+  #sel-panel .srow span:last-child{font-weight:700; font-variant-numeric:tabular-nums;}
+  #sel-panel button{width:100%; margin-top:10px; padding:9px; border-radius:9px; font-size:14px; font-weight:700;
+    cursor:pointer; border:1px solid var(--line); font-family:inherit;}
+  #upgrade-btn{background:linear-gradient(180deg,#ffc46b,#ff8c2f); color:#1a0e02; border-color:#ffd166;}
+  #upgrade-btn:disabled{opacity:.45; cursor:default;}
+  #sell-btn{background:transparent; color:var(--ink);}
+  #sel-panel .hint{font-size:11px; color:var(--muted); margin-top:8px; line-height:1.4;}
+
+  /* ---------- toast / fps ---------- */
+  #toast{position:fixed; bottom:132px; left:50%; transform:translateX(-50%); z-index:7; font-size:17px; font-weight:800;
+    color:var(--gold); text-shadow:0 2px 8px #000; opacity:0; transition:opacity .25s; pointer-events:none; text-align:center;}
+  #fps{position:fixed; left:12px; top:12px; z-index:5; font-size:11px; color:rgba(245,234,214,.55);
+    font-variant-numeric:tabular-nums; pointer-events:none; text-shadow:0 1px 4px #000;}
+  #hint{position:fixed; left:10px; bottom:28px; z-index:5; font-size:11px; color:rgba(245,234,214,.5); pointer-events:none; text-shadow:0 1px 4px #000;}
+
+  /* ---------- overlays ---------- */
+  .overlay{position:fixed; inset:0; z-index:20; display:flex; align-items:center; justify-content:center;
+    background:radial-gradient(ellipse at 50% 40%, rgba(46,20,8,.88), rgba(8,6,18,.96)); backdrop-filter:blur(3px);}
+  .card{max-width:640px; width:calc(100% - 40px); padding:34px 38px; text-align:center; background:var(--panel2);
+    border:1px solid var(--line); border-radius:20px; box-shadow:0 12px 60px rgba(0,0,0,.7);}
+  .card h1{font-family:Palatino,"Palatino Linotype",Georgia,serif; font-size:56px; letter-spacing:.14em; line-height:1;
+    background:linear-gradient(180deg,#ffe9a8,#ff8c2f 60%,#ff5a1f); -webkit-background-clip:text; background-clip:text; color:transparent;
+    text-shadow:0 0 34px rgba(255,140,47,.25);}
+  .card h2{font-family:Palatino,"Palatino Linotype",Georgia,serif; font-size:40px; letter-spacing:.08em; color:var(--gold);}
+  .card .sub{margin-top:6px; font-size:15px; letter-spacing:.28em; text-transform:uppercase; color:var(--cyan);}
+  .card p{margin-top:16px; font-size:15px; line-height:1.65; color:var(--ink);}
+  .card p b{color:var(--gold);}
+  .card .rules{display:grid; grid-template-columns:1fr 1fr; gap:8px 22px; text-align:left; margin:18px auto 4px; max-width:520px; font-size:13.5px; line-height:1.5;}
+  .card .rules div::before{content:"◆ "; color:var(--ember);}
+  .card .keys{margin-top:14px; font-size:12.5px; color:var(--muted); line-height:1.8;}
+  .card .keys kbd{border:1px solid var(--line); border-radius:5px; padding:1px 6px; color:var(--ink); background:rgba(255,180,90,.08); font-family:inherit;}
+  .bigbtn{margin-top:22px; padding:14px 44px; font-size:19px; font-weight:800; letter-spacing:.05em; font-family:inherit;
+    color:#1a0e02; background:linear-gradient(180deg,#ffc46b,#ff8c2f); border:1px solid #ffd166; border-radius:14px; cursor:pointer;
+    box-shadow:0 0 28px rgba(255,140,47,.5), 0 4px 0 #a34d00;}
+  .bigbtn:hover{filter:brightness(1.1);}
+  .bigbtn:active{transform:translateY(2px);}
+  .endstats{display:flex; justify-content:center; gap:26px; margin-top:18px;}
+  .endstats .es{text-align:center;}
+  .endstats .es .v{font-size:28px; font-weight:800; color:var(--gold); font-variant-numeric:tabular-nums;}
+  .endstats .es .k{font-size:11px; letter-spacing:.16em; text-transform:uppercase; color:var(--muted);}
+  #loading{position:fixed; inset:0; z-index:30; display:flex; align-items:center; justify-content:center; background:#0b0918; color:var(--muted); font-size:15px; letter-spacing:.2em;}
+
+  @media (max-width:1100px){
+    #hint{display:none;}
+    .tower-btn{width:96px;} .tower-btn .desc{display:none;}
+    .stat{min-width:64px;} .stat .val{font-size:16px;}
+    .card h1{font-size:40px;} #sel-panel{width:190px;}
+  }
+</style>
+</head>
+<body>
+<div id="loading">KINDLING THE EMBERS…</div>
+<canvas id="game"></canvas>
+
+<!-- top HUD -->
+<div id="hud-top"><div id="hud-bar">
+  <div class="stat gold"><span class="lbl">Gold</span><span class="val" id="hud-gold">200</span></div>
+  <div class="stat lives"><span class="lbl">Lives</span><span class="val" id="hud-lives">20</span></div>
+  <div class="stat wave"><span class="lbl">Wave</span><span class="val" id="hud-wave">– / 25</span></div>
+  <div class="stat score"><span class="lbl">Score</span><span class="val" id="hud-score">0</span></div>
+  <div class="stat foes"><span class="lbl">Embers left</span><span class="val" id="hud-foes">0</span></div>
+</div></div>
+<div id="hud-right">
+  <button class="iconbtn" id="speed-btn" title="Game speed (F): 1x">▶▶</button>
+  <button class="iconbtn" id="pause-btn" title="Pause (P)">⏸</button>
+  <button class="iconbtn" id="mute-btn" title="Mute (M)">🔊</button>
+</div>
+
+<!-- wave box -->
+<div id="wavebox">
+  <div id="wave-preview">Next wave: —</div><br>
+  <button id="start-wave">▶ START WAVE <span style="font-weight:400;font-size:12px">(Space)</span></button>
+  <div id="countdown"></div>
+</div>
+
+<!-- shop -->
+<div id="shop"></div>
+
+<!-- selected tower -->
+<div id="sel-panel" class="hidden">
+  <h3 id="sel-name">Arrow Tower</h3>
+  <div class="lvl" id="sel-lvl">LEVEL 1 ★</div>
+  <div class="srow"><span>Damage</span><span id="sel-dmg">–</span></div>
+  <div class="srow"><span>Range</span><span id="sel-range">–</span></div>
+  <div class="srow"><span>Attack speed</span><span id="sel-rate">–</span></div>
+  <div class="srow"><span>Special</span><span id="sel-special">–</span></div>
+  <div class="srow"><span>Invested</span><span id="sel-invested">–</span></div>
+  <button id="upgrade-btn">⬆ Upgrade</button>
+  <button id="sell-btn">Sell</button>
+  <div class="hint">Click another plot to move the selection. Esc to deselect.</div>
+</div>
+
+<div id="toast"></div>
+<div id="hint">1–5 pick tower · Space start wave · P pause · F speed · M mute · Esc deselect</div>
+<div id="fps"></div>
+
+<!-- menu -->
+<div class="overlay" id="menu-overlay">
+  <div class="card">
+    <h1>EMBERFALL</h1>
+    <div class="sub">Last Light Tower Defense</div>
+    <p>Night has fallen on the last crystal. Waves of <b>ember creatures</b> crawl the torch-lit road
+       to snuff it out. Raise towers, spend your gold wisely, and hold the light through <b>25 waves</b>.
+       If the crystal falls, the dark wins.</p>
+    <div class="rules">
+      <div>Click a glowing plot to build a tower</div>
+      <div>Kills earn gold — upgrade or sell towers</div>
+      <div>A leak costs lives. You start with 20</div>
+      <div>A boss hunts the road every 5th wave</div>
+      <div>5 tower types, 3 levels each</div>
+      <div>Frost slows, Tesla chains, Cannon splashes</div>
+    </div>
+    <div class="keys"><kbd>1</kbd>–<kbd>5</kbd> pick tower &nbsp; <kbd>Space</kbd> start wave &nbsp; <kbd>P</kbd> pause &nbsp; <kbd>F</kbd> speed &nbsp; <kbd>M</kbd> mute &nbsp; <kbd>Esc</kbd> deselect</div>
+    <button class="bigbtn" id="play-btn">⚔ &nbsp;DEFEND THE CRYSTAL</button>
+  </div>
+</div>
+
+<!-- pause -->
+<div class="overlay hidden" id="pause-overlay">
+  <div class="card">
+    <h2>PAUSED</h2>
+    <p>The embers wait. The crystal still burns.</p>
+    <button class="bigbtn" id="resume-btn">RESUME</button>
+  </div>
+</div>
+
+<!-- end -->
+<div class="overlay hidden" id="end-overlay">
+  <div class="card">
+    <h2 id="end-title">VICTORY</h2>
+    <p id="end-text"></p>
+    <div class="endstats">
+      <div class="es"><div class="v" id="end-score">0</div><div class="k">Score</div></div>
+      <div class="es"><div class="v" id="end-waves">0</div><div class="k">Waves cleared</div></div>
+      <div class="es"><div class="v" id="end-kills">0</div><div class="k">Embers slain</div></div>
+      <div class="es"><div class="v" id="end-leaks">0</div><div class="k">Leaked</div></div>
+    </div>
+    <button class="bigbtn" id="again-btn">↻ &nbsp;PLAY AGAIN</button>
+  </div>
+</div>
+
+<script type="module" src="./main.js"></script>
+</body>
+</html>
